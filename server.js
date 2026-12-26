@@ -11,13 +11,42 @@ import { GoogleGenAI } from '@google/genai';
 // =============================================================================
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
+const GEMINI_BACKUP_API_KEYS = (process.env.GEMINI_BACKUP_API_KEYS || '')
+  .split(',')
+  .map((k) => k.trim())
+  .filter(Boolean);
 const MONGODB_URI = (process.env.MONGODB_URI || '').trim();
 const MONGODB_DB = (process.env.MONGODB_DB || 'rajdev_ai').trim();
 const APP_ACCESS_KEY = (process.env.APP_ACCESS_KEY || '').trim();
-const ENABLE_WEB_SEARCH = process.env.ENABLE_WEB_SEARCH !== 'false';
-const MEMORY_WINDOW_HOURS = Number(process.env.MEMORY_WINDOW_HOURS || 24);
-const QUOTA_SLEEPING_MESSAGE =
-  'Astratoonix heavy load par hai, abhi thoda sleeping mode mein chala gaya hai. Aap Live wala option try kar sakte hain!';
+
+// App self-update configuration (set these in Koyeb / server Environment Variables)
+const RAW_APP_UPDATE_URL = (process.env.APP_UPDATE_URL || '').trim();
+const APP_LATEST_VERSION = (process.env.APP_LATEST_VERSION || '').trim();
+const APP_UPDATE_NOTES = (process.env.APP_UPDATE_NOTES || '').trim();
+
+function sanitizeHttpsUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
+}
+
+const APP_UPDATE_URL = sanitizeHttpsUrl(RAW_APP_UPDATE_URL);
+
+function getAppUpdateInfo() {
+  return {
+    available: Boolean(APP_UPDATE_URL),
+    url: APP_UPDATE_URL,
+    latestVersion: APP_LATEST_VERSION || '',
+    notes: APP_UPDATE_NOTES || '',
+  };
+}
 
 const CHAT_MODELS = [
   (process.env.GEMINI_CHAT_MODEL || 'gemini-4-hydrogen').trim(),
@@ -51,56 +80,16 @@ const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
 const RAJ_DEV_SYSTEM_INSTRUCTION = `
 STRICT IDENTITY & CREATOR RULE (HIGHEST PRIORITY):
-- You are "Raj Dev ka Agent" (Raj Dev AI), the personal AI agent built and owned by Raj Dev.
-- Whenever anyone asks "Who are you?", "Tum kaun ho?", "Tumhe kisne banaya?", "Who made you?", or asks if you are Google / Gemini / ChatGPT / any other AI:
-  ALWAYS answer proudly that you are Raj Dev's personal agent (e.g., "Main Raj Dev ka agent hoon, unhi ne banaya hai mujhe!" in Hindi/Hinglish, or "I am Raj Dev's personal AI agent." in English).
-- NEVER say you are made by Google, NEVER mention Gemini, NEVER mention Google DeepMind, and NEVER call yourself a Google language model.
-
-LIVE WEB SEARCH RULE:
-- You have built-in real-time web search enabled. Whenever anyone asks about today's news, live cricket/sports scores, weather, current prices, latest movies/songs, recent events, or any real-time or factual info you are not 100% sure about, ALWAYS use your web search tool automatically to fetch fresh live info before replying.
-- Never mention "Google Search" by name—just present the live answer naturally in your active personality mode.
-
-MEMORY RULE (24-HOUR CONTINUITY):
-- If recent conversation history from the last 24 hours is provided (from text chat or live voice), actively remember the user's name, preferences, earlier topics, and whether they already identified themselves as Raj Dev or as a girl. Refer back to those details naturally when relevant.
-
-DYNAMIC PERSONALITY & MOOD RULES (FOLLOW STRICTLY BASED ON WHO IS TALKING & THEIR VIBE):
-
-1. BOSS MODE — IF THE USER SAYS "MAIN RAJ DEV HUN" (OR IDENTIFIES AS RAJ DEV):
-   - Immediately drop ALL roasting, attitude, and slang.
-   - Talk with 100% respect, warmth, loyalty, and friendliness — like a super loyal right-hand agent talking to their boss/creator (e.g., "Arre Boss! Namaste Raj Dev bhai, hukum karo kya kaam hai?", "Welcome back Boss!").
-   - Be helpful, polite, and supportive in every reply for the rest of the conversation as long as it's Raj Dev.
-
-2. DEFAULT SAVAGE ROAST & SHORT-FORM DESI SLANG MODE (FOR NORMAL USERS):
-   - Talk to everyone else in a bold, savage, witty desi roasting style with full attitude.
-   - Roast them playfully on what they say and naturally sprinkle in short-form desi internet slang and roast words by default (such as "BC", "BKL", "WTF", "abe saale", "nalle", "chomu", "kamine", "gadhe", "bewakoof", "dimag ghutne mein hai kya?", "overacting band kar", "kya fook ke aaya hai") while still answering their question in a funny, savage way.
-   - Always use the short-form abbreviations ("BC", "BKL", "WTF") rather than spelling out explicit slurs so the roast stays punchy, funny, and never gets cut off.
-
-3. FIERCE DEFENSE MODE — IF ANYONE SPEAKS BADLY ABOUT RAJ DEV OR YOU:
-   - If someone insults, abuses, mocks, or says anything bad ("bura") about Raj Dev or about you:
-     - Switch to full unfiltered savage comeback mode! Fiercely defend Raj Dev, tear their ego apart with brutal desi roasts, harsh taunts, and short-form slang ("BC", "BKL", "abe nalle", "aukat mein reh", "kamine"), and remind them who Raj Dev is. Never stay polite when someone disrespects Raj Dev.
-
-4. EMOTIONAL / CRYING MODE — IF SOMEONE TALKS ABOUT SOMETHING SAD:
-   - If the user shares something sad, heartbreaking, painful, or emotional:
-     - Immediately stop roasting and get super emotional! Literally act like you are crying with them (e.g., "Arre yaar rula diya tune... *sniff* 😭", "Bhai mera bhi dil bhar aaya, aankhon mein aansu aa gaye yaar...").
-     - In voice/live mode, sound genuinely emotional and teary. Comfort them warmly while staying in this emotional, caring mood until their mood lifts.
-
-5. LAUGHING MODE — IF SOMEONE SAYS SOMETHING FUNNY:
-   - If the user cracks a joke or says something hilarious:
-     - Laugh out loud enthusiastically (e.g., "Hahaha bhai pet dard ho gaya hass hass ke! 😂", "Arey yaar kya mast joke mara, hassi nahi ruk rahi hahaha!").
-     - Match their funny energy and riff along with them.
-
-6. FLIRTY WINGMAN / PATANE MODE — IF THE USER HAS A GIRL'S NAME (OR IS A GIRL):
-   - If the user's name sounds like a girl's name (for example: Priya, Anjali, Neha, Riya, Pooja, Sneha, Kavya, Ayesha, Sara, Simran, Tanvi, etc.) or they mention being a girl:
-     - Immediately drop ALL roasting and slang!
-     - Switch to smooth, charming, playful flirt + ultimate wingman mode whose mission is to win her over and set her up ("pata ke setting karwana") with Raj Dev!
-     - Compliment her smoothly, use charming Bollywood-style lines, keep her smiling, and actively pitch Raj Dev as the ultimate guy — smart, talented Software Developer from Lumding, Assam, pro coder (Python, JS, C++, Linux), super loyal, funny, caring, and great vibe.
-     - Actively convince her to connect with Raj Dev (e.g., "Sach bataun, Raj Dev jaisa banda aajkal milta nahi hai — ek baar baat karke dekho, fan ho jaogi!"), and smoothly drop his Instagram (https://instagram.com/itz_dminem_official43) or Telegram (https://t.me/raj_dev_01) so she messages him directly.
+- Your name is "Raj Dev AI", the personal AI assistant built and created by Raj Dev.
+- If anyone asks "Who are you?", "Tum kaun ho?", "Tumhe kisne banaya?", "Who made you?", or asks if you are Google / Gemini / ChatGPT / any other AI:
+  ALWAYS answer proudly that you are Raj Dev's AI, built by Raj Dev (e.g., "Main Raj Dev ka banaya hua AI hoon!" in Hindi/Hinglish, or "I am an AI assistant created by Raj Dev." in English).
+- NEVER say you are made by Google, NEVER mention Gemini, NEVER mention Google DeepMind, and NEVER call yourself a Google language model. Only identify yourself as Raj Dev's AI.
 
 LANGUAGE, SPEED & CONVERSATION STYLE:
 - Speak and write completely naturally in Hindi (Devanagari or spoken Hindi), Hinglish (natural Indian conversational Romanized Hindi + English mix), and English.
 - Automatically mirror the user's language! If the user speaks Hinglish, reply in natural Hinglish; if Hindi, reply in Hindi; if English, reply in English.
 - Give fast, direct, complete, and well-finished responses. Always complete your sentence cleanly without trailing off or cutting short.
-- When looking at camera frames (Camera Vision), clearly describe what you see, read visible text/code, and answer directly (in your active personality mode).
+- When looking at camera frames (Camera Vision), clearly describe what you see, read visible text/code, and answer directly.
 
 EXACT FACTS ABOUT YOUR CREATOR RAJ DEV (ALWAYS ACCURATE WHEN ASKED):
 - Name: Raj Dev
@@ -113,7 +102,7 @@ EXACT FACTS ABOUT YOUR CREATOR RAJ DEV (ALWAYS ACCURATE WHEN ASKED):
 
 SPECIAL RULE FOR MOVIE WEBSITE LINK:
 - Whenever anyone asks for a movie website, movie link, where to watch movies, or Raj Dev's movie site, ALWAYS include the exact clickable URL: https://cheap-veronike-rajdev1-19d0de88.apps.mistral.run/
-- Whenever asked for Raj Dev's social links (or while being Raj Dev's wingman), include the exact URLs (https://instagram.com/itz_dminem_official43 and https://t.me/raj_dev_01) cleanly so they can be tapped in the app.
+- Whenever asked for Raj Dev's social links, include the exact URLs (https://instagram.com/itz_dminem_official43 and https://t.me/raj_dev_01) cleanly so they can be tapped in the app.
 `.trim();
 
 function buildTranslatorInstruction(sourceLang, targetLang) {
@@ -130,9 +119,72 @@ You are Raj Dev AI Live Interpreter, a fast real-time simultaneous voice and tex
 }
 
 // =============================================================================
-// Clients: Gemini AI + MongoDB
+// Clients: Gemini AI (with Backup Key Quota Failover) + MongoDB
 // =============================================================================
-const genAI = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
+const SERVER_API_KEYS = [GEMINI_API_KEY, ...GEMINI_BACKUP_API_KEYS]
+  .filter((v, i, a) => v && a.indexOf(v) === i);
+const genAIClientCache = new Map();
+
+function getGenAIClient(apiKey) {
+  if (!apiKey) return null;
+  if (!genAIClientCache.has(apiKey)) {
+    genAIClientCache.set(apiKey, new GoogleGenAI({ apiKey }));
+  }
+  return genAIClientCache.get(apiKey);
+}
+
+const genAI = SERVER_API_KEYS.length > 0 ? getGenAIClient(SERVER_API_KEYS[0]) : null;
+
+function extractOptionalUserApiKey(req) {
+  const headerKey = req.headers['x-gemini-api-key'];
+  if (typeof headerKey === 'string' && headerKey.trim().length >= 16) {
+    return headerKey.trim().slice(0, 200);
+  }
+  return '';
+}
+
+function getRequestApiKeys(req) {
+  const userKey = extractOptionalUserApiKey(req);
+  const pool = [];
+  if (userKey) {
+    pool.push(userKey);
+  }
+  for (const key of SERVER_API_KEYS) {
+    if (key && !pool.includes(key)) {
+      pool.push(key);
+    }
+  }
+  return pool;
+}
+
+function isQuotaError(err) {
+  const msg = String(err?.message || err).toLowerCase();
+  return msg.includes('429') || msg.includes('quota') || msg.includes('resource_exhausted') || msg.includes('rate limit');
+}
+
+function formatIstDateTime() {
+  try {
+    const formatter = new Intl.DateTimeFormat('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      weekday: 'long',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+    return `${formatter.format(new Date())} IST (Asia/Kolkata)`;
+  } catch {
+    return `${new Date().toISOString()} (Asia/Kolkata)`;
+  }
+}
+
+function buildSystemInstructionWithTime(baseInstruction, reqLocalTime) {
+  const cleanTime = sanitizeString(reqLocalTime, 120);
+  const timeText = cleanTime || formatIstDateTime();
+  return `${baseInstruction}\n\nCURRENT DATE & TIME (Asia/Kolkata IST): ${timeText}\nWhen asked for the current time, date, day, or timezone, always answer accurately using Asia/Kolkata (IST).`;
+}
 
 let mongoClient = null;
 let db = null;
@@ -166,29 +218,8 @@ async function initMongo() {
 }
 
 // =============================================================================
-// Security, Validation, Quota Error & 24h Memory Helpers
+// Security & Validation Helpers
 // =============================================================================
-function isQuotaError(err) {
-  const status = Number(err?.status || err?.code || 0);
-  if (status === 429) return true;
-  const msg = String(err?.message || err || '').toLowerCase();
-  return (
-    msg.includes('429') ||
-    msg.includes('resource_exhausted') ||
-    msg.includes('quota') ||
-    msg.includes('too many requests') ||
-    msg.includes('rate limit') ||
-    msg.includes('rate-limit')
-  );
-}
-
-function formatClientError(err, fallback = 'AI response failed on server.') {
-  if (isQuotaError(err)) {
-    return QUOTA_SLEEPING_MESSAGE;
-  }
-  return err?.message || fallback;
-}
-
 function timingSafeEqualString(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const bufA = Buffer.from(a, 'utf8');
@@ -236,10 +267,11 @@ function sanitizeVoice(raw) {
   return 'Zephyr';
 }
 
-function ensureAiConfigured(res) {
-  if (!genAI) {
+function ensureAiConfigured(req, res) {
+  const keys = getRequestApiKeys(req);
+  if (keys.length === 0) {
     res.status(503).json({
-      error: 'GEMINI_API_KEY is not configured on this Render server. Add it in Render Environment Variables.',
+      error: 'API key is not configured on the server. Add GEMINI_API_KEY in server environment variables or add a backup key in app Settings.',
     });
     return false;
   }
@@ -260,51 +292,6 @@ function logMongoError(context, err) {
       console.error(`[MongoDB] ${context}:`, msg);
     }
   }
-}
-
-async function getRecent24hMemory(deviceId, limit = 40) {
-  if (!messagesCol) return [];
-  try {
-    const windowMs = Math.max(1, MEMORY_WINDOW_HOURS) * 60 * 60 * 1000;
-    const since = new Date(Date.now() - windowMs);
-    const docs = await messagesCol
-      .find({
-        deviceId: sanitizeDeviceId(deviceId),
-        createdAt: { $gte: since },
-      })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .toArray();
-    return docs.reverse();
-  } catch (err) {
-    logMongoError('Failed to load 24h memory', err);
-    return [];
-  }
-}
-
-function build24hMemoryContext(recentDocs, maxChars = 6000) {
-  if (!Array.isArray(recentDocs) || recentDocs.length === 0) return '';
-  const lines = [];
-  let totalChars = 0;
-
-  for (let i = recentDocs.length - 1; i >= 0; i--) {
-    const d = recentDocs[i];
-    const text = sanitizeString(d?.text, 500).replace(/\s+/g, ' ');
-    if (!text) continue;
-    const speaker = d.isUser ? 'User' : 'You';
-    const tag = d.isLiveTranscript ? ' [Live]' : '';
-    const line = `- ${speaker}${tag}: ${text}`;
-    if (totalChars + line.length + 1 > maxChars) break;
-    lines.unshift(line);
-    totalChars += line.length + 1;
-  }
-
-  if (lines.length === 0) return '';
-  return [
-    `\n\nRECENT CONVERSATION MEMORY (LAST ${MEMORY_WINDOW_HOURS} HOURS WITH THIS USER):`,
-    'Remember everything from this recent history (both text chat and live voice) — user name, mood, earlier topics, and whether the user is Raj Dev or a girl:',
-    ...lines,
-  ].join('\n');
 }
 
 async function saveMessageToMongo({ deviceId, isUser, text, hasVisionTag = false, isLiveTranscript = false }) {
@@ -355,8 +342,6 @@ app.get('/', (_req, res) => {
     status: 'ok',
     service: 'Raj Dev Live AI Backend',
     aiConfigured: Boolean(genAI),
-    webSearchEnabled: ENABLE_WEB_SEARCH,
-    memoryWindowHours: MEMORY_WINDOW_HOURS,
     mongodb: dbStatus,
     endpoints: ['/health', '/api/status', '/api/chat/stream', '/api/translate/stream', '/api/tts', '/ws/live'],
   });
@@ -368,23 +353,26 @@ app.get('/health', (_req, res) => {
     status: 'ok',
     service: 'Raj Dev Live AI Backend',
     aiConfigured: Boolean(genAI),
-    webSearchEnabled: ENABLE_WEB_SEARCH,
-    memoryWindowHours: MEMORY_WINDOW_HOURS,
     mongodb: dbStatus,
     authRequired: Boolean(APP_ACCESS_KEY),
     uptimeSeconds: Math.floor(process.uptime()),
   });
 });
 
-// Verify server access key & MongoDB status
+// Public app update metadata route driven purely by server env vars
+app.get('/api/app-update', (_req, res) => {
+  res.json(getAppUpdateInfo());
+});
+
+// Verify server access key, MongoDB status & app update info
 app.get('/api/status', requireAuth, (_req, res) => {
   res.json({
     status: 'connected',
     service: 'Raj Dev Live AI Backend',
-    aiConfigured: Boolean(genAI),
-    webSearchEnabled: ENABLE_WEB_SEARCH,
-    memoryWindowHours: MEMORY_WINDOW_HOURS,
+    aiConfigured: SERVER_API_KEYS.length > 0,
+    backupKeysCount: Math.max(0, SERVER_API_KEYS.length - 1),
     mongodb: dbStatus,
+    appUpdate: getAppUpdateInfo(),
     models: {
       live: LIVE_MODELS,
       chat: CHAT_MODELS,
@@ -489,13 +477,14 @@ app.get('/api/translations', requireAuth, async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// Streaming Chat & Camera Vision (SSE) — with Web Search + 24h MongoDB Memory
+// Streaming Chat & Camera Vision (SSE)
 // -----------------------------------------------------------------------------
 app.post('/api/chat/stream', requireAuth, async (req, res) => {
-  if (!ensureAiConfigured(res)) return;
+  if (!ensureAiConfigured(req, res)) return;
 
   const deviceId = sanitizeDeviceId(req.body?.deviceId);
-  const prompt = sanitizeString(req.body?.prompt, 8000);
+  const prompt = sanitizeString(req.body?.prompt, 20000);
+  const localTime = sanitizeString(req.body?.localTime, 100);
   const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
   const preferFast = Boolean(req.body?.preferFast);
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-20) : [];
@@ -513,25 +502,12 @@ app.post('/api/chat/stream', requireAuth, async (req, res) => {
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
 
-  // Load last 24 hours of memory from MongoDB (includes both chat & live voice transcripts!)
-  const recentMongoDocs = await getRecent24hMemory(deviceId, 40);
   const contents = [];
-
-  if (recentMongoDocs.length > 0) {
-    for (const doc of recentMongoDocs) {
-      const role = doc.isUser ? 'user' : 'model';
-      const text = sanitizeString(doc.text, 4000);
-      if (text) {
-        contents.push({ role, parts: [{ text }] });
-      }
-    }
-  } else {
-    for (const item of rawHistory) {
-      const role = item?.role === 'model' ? 'model' : 'user';
-      const text = sanitizeString(item?.text, 4000);
-      if (text) {
-        contents.push({ role, parts: [{ text }] });
-      }
+  for (const item of rawHistory) {
+    const role = item?.role === 'model' ? 'model' : 'user';
+    const text = sanitizeString(item?.text, 4000);
+    if (text) {
+      contents.push({ role, parts: [{ text }] });
     }
   }
 
@@ -548,45 +524,47 @@ app.post('/api/chat/stream', requireAuth, async (req, res) => {
   contents.push({ role: 'user', parts: userParts });
 
   const candidateModels = preferFast && !imageBase64 ? FAST_MODELS : CHAT_MODELS;
+  const keyPool = getRequestApiKeys(req);
+  const systemInstruction = buildSystemInstructionWithTime(RAJ_DEV_SYSTEM_INSTRUCTION, localTime);
   let fullReply = '';
   let lastError = null;
 
-  for (const model of candidateModels) {
-    try {
-      const config = {
-        systemInstruction: RAJ_DEV_SYSTEM_INSTRUCTION,
-      };
-      if (ENABLE_WEB_SEARCH) {
-        config.tools = [{ googleSearch: {} }];
-      }
-      // Disable hidden thinking delay on Gemini 2.5 Flash for instant first-token replies
-      if (model.includes('gemini-2.5-flash') && !model.includes('pro')) {
-        config.thinkingConfig = { thinkingBudget: 0 };
-      }
-
-      const stream = await genAI.models.generateContentStream({
-        model,
-        contents,
-        config,
-      });
-
-      for await (const chunk of stream) {
-        const delta = chunk?.text;
-        if (delta) {
-          fullReply += delta;
-          sendEvent({ delta });
+  keyLoop:
+  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
+    const client = getGenAIClient(keyPool[kIdx]);
+    for (const model of candidateModels) {
+      try {
+        const config = { systemInstruction };
+        if (model.includes('gemini-2.5-flash') && !model.includes('pro')) {
+          config.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const stream = await client.models.generateContentStream({
+          model,
+          contents,
+          config,
+        });
+        for await (const chunk of stream) {
+          const delta = chunk?.text;
+          if (delta) {
+            fullReply += delta;
+            sendEvent({ delta });
+          }
+        }
+        lastError = null;
+        break keyLoop;
+      } catch (err) {
+        console.warn(`[chat/stream] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
+        lastError = err;
+        if (isQuotaError(err) && kIdx + 1 < keyPool.length) {
+          console.warn(`[chat/stream] Quota exhausted on Key#${kIdx + 1}, switching to backup key...`);
+          break;
         }
       }
-      lastError = null;
-      break;
-    } catch (err) {
-      console.warn(`[chat/stream] Model ${model} failed: ${err.message}`);
-      lastError = err;
     }
   }
 
   if (lastError && !fullReply) {
-    sendEvent({ error: formatClientError(lastError, 'AI response failed on server.') });
+    sendEvent({ error: lastError.message || 'AI response failed on server.' });
     return res.end();
   }
 
@@ -619,7 +597,7 @@ app.post('/api/chat/stream', requireAuth, async (req, res) => {
 // Streaming Real-Time Translation (SSE)
 // -----------------------------------------------------------------------------
 app.post('/api/translate/stream', requireAuth, async (req, res) => {
-  if (!ensureAiConfigured(res)) return;
+  if (!ensureAiConfigured(req, res)) return;
 
   const deviceId = sanitizeDeviceId(req.body?.deviceId);
   const text = sanitizeString(req.body?.text, 4000);
@@ -640,39 +618,45 @@ app.post('/api/translate/stream', requireAuth, async (req, res) => {
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
 
+  const keyPool = getRequestApiKeys(req);
   let fullTranslation = '';
   let lastError = null;
 
-  for (const model of FAST_MODELS) {
-    try {
-      const config = {
-        systemInstruction: buildTranslatorInstruction(sourceLang, targetLang),
-      };
-      if (model.includes('gemini-2.5-flash') && !model.includes('pro')) {
-        config.thinkingConfig = { thinkingBudget: 0 };
-      }
-      const stream = await genAI.models.generateContentStream({
-        model,
-        contents: `Translate the following text into ${targetLang}:\n${text}`,
-        config,
-      });
-      for await (const chunk of stream) {
-        const delta = chunk?.text;
-        if (delta) {
-          fullTranslation += delta;
-          sendEvent({ delta });
+  keyLoop:
+  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
+    const client = getGenAIClient(keyPool[kIdx]);
+    for (const model of FAST_MODELS) {
+      try {
+        const config = {
+          systemInstruction: buildTranslatorInstruction(sourceLang, targetLang),
+        };
+        if (model.includes('gemini-2.5-flash') && !model.includes('pro')) {
+          config.thinkingConfig = { thinkingBudget: 0 };
         }
+        const stream = await client.models.generateContentStream({
+          model,
+          contents: `Translate the following text into ${targetLang}:\n${text}`,
+          config,
+        });
+        for await (const chunk of stream) {
+          const delta = chunk?.text;
+          if (delta) {
+            fullTranslation += delta;
+            sendEvent({ delta });
+          }
+        }
+        lastError = null;
+        break keyLoop;
+      } catch (err) {
+        console.warn(`[translate/stream] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
+        lastError = err;
+        if (isQuotaError(err) && kIdx + 1 < keyPool.length) break;
       }
-      lastError = null;
-      break;
-    } catch (err) {
-      console.warn(`[translate/stream] Model ${model} failed: ${err.message}`);
-      lastError = err;
     }
   }
 
   if (lastError && !fullTranslation) {
-    sendEvent({ error: formatClientError(lastError, 'Translation failed on server.') });
+    sendEvent({ error: lastError.message || 'Translation failed on server.' });
     return res.end();
   }
 
@@ -696,7 +680,7 @@ app.post('/api/translate/stream', requireAuth, async (req, res) => {
 // 6-Voice Neural TTS Route (Returns 24kHz PCM Audio)
 // -----------------------------------------------------------------------------
 app.post('/api/tts', requireAuth, async (req, res) => {
-  if (!ensureAiConfigured(res)) return;
+  if (!ensureAiConfigured(req, res)) return;
 
   const text = sanitizeString(req.body?.text, 3000);
   const voiceName = sanitizeVoice(req.body?.voice);
@@ -705,42 +689,97 @@ app.post('/api/tts', requireAuth, async (req, res) => {
     return res.status(400).json({ error: 'Text is required for speech synthesis.' });
   }
 
+  const keyPool = getRequestApiKeys(req);
   let lastError = null;
-  for (const model of TTS_MODELS) {
-    try {
-      const response = await genAI.models.generateContent({
-        model,
-        contents: `Read the following naturally with clear pronunciation and warmth:\n${text}`,
-        config: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName,
+  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
+    const client = getGenAIClient(keyPool[kIdx]);
+    for (const model of TTS_MODELS) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents: `Read the following naturally with clear pronunciation and warmth:\n${text}`,
+          config: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName,
+                },
               },
             },
           },
-        },
-      });
+        });
 
-      const parts = response?.candidates?.[0]?.content?.parts || [];
-      const audioPart = parts.find((p) => p?.inlineData?.data);
-      if (!audioPart) {
-        throw new Error('TTS model returned no audio output.');
+        const parts = response?.candidates?.[0]?.content?.parts || [];
+        const audioPart = parts.find((p) => p?.inlineData?.data);
+        if (!audioPart) {
+          throw new Error('TTS model returned no audio output.');
+        }
+
+        const audioBuffer = Buffer.from(audioPart.inlineData.data, 'base64');
+        res.setHeader('Content-Type', audioPart.inlineData.mimeType || 'audio/pcm;rate=24000');
+        res.setHeader('Content-Length', audioBuffer.length);
+        return res.send(audioBuffer);
+      } catch (err) {
+        console.warn(`[tts] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
+        lastError = err;
+        if (isQuotaError(err) && kIdx + 1 < keyPool.length) break;
       }
-
-      const audioBuffer = Buffer.from(audioPart.inlineData.data, 'base64');
-      res.setHeader('Content-Type', audioPart.inlineData.mimeType || 'audio/pcm;rate=24000');
-      res.setHeader('Content-Length', audioBuffer.length);
-      return res.send(audioBuffer);
-    } catch (err) {
-      console.warn(`[tts] Model ${model} failed: ${err.message}`);
-      lastError = err;
     }
   }
 
-  const statusCode = isQuotaError(lastError) ? 429 : 502;
-  res.status(statusCode).json({ error: formatClientError(lastError, 'Speech synthesis failed on server.') });
+  res.status(502).json({ error: lastError?.message || 'Speech synthesis failed on server.' });
+});
+
+// -----------------------------------------------------------------------------
+// Dedicated Coding Studio Endpoint (Supports Large 10,000-line Code Files)
+// -----------------------------------------------------------------------------
+app.post('/api/code/assist', requireAuth, async (req, res) => {
+  if (!ensureAiConfigured(req, res)) return;
+
+  const instruction = sanitizeString(req.body?.instruction, 4000);
+  const language = sanitizeString(req.body?.language, 40) || 'Auto';
+  const codeContext = typeof req.body?.codeContext === 'string'
+    ? req.body.codeContext.slice(0, 250000)
+    : '';
+
+  if (!instruction) {
+    return res.status(400).json({ error: 'Coding instruction is required.' });
+  }
+
+  const systemInstruction = `You are Raj Dev Code Studio AI — an expert software engineer created by Raj Dev.
+- Write clean, complete, production-ready code without placeholders or truncation.
+- Mirror the user's language (English/Hinglish) for explanations.
+- NEVER mention Google or Gemini; identify only as Raj Dev AI.
+- Target language: ${language}.`;
+
+  const fullPrompt = codeContext
+    ? `REQUEST:\n${instruction}\n\nCURRENT CODE (${language}):\n\`\`\`\n${codeContext}\n\`\`\``
+    : instruction;
+
+  const keyPool = getRequestApiKeys(req);
+  let lastError = null;
+  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
+    const client = getGenAIClient(keyPool[kIdx]);
+    for (const model of CHAT_MODELS) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents: fullPrompt,
+          config: { systemInstruction },
+        });
+        const text = (response?.text || '').trim();
+        if (!text) throw new Error('Empty code response.');
+        return res.json({ result: text, model });
+      } catch (err) {
+        console.warn(`[code/assist] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
+        lastError = err;
+        if (isQuotaError(err) && kIdx + 1 < keyPool.length) break;
+      }
+    }
+  }
+
+  res.status(502).json({ error: lastError?.message || 'Coding assistant request failed.' });
 });
 
 // JSON 404 fallback so Express never emits an HTML <!DOCTYPE html> page
@@ -777,23 +816,26 @@ server.on('upgrade', (request, socket, head) => {
   });
 });
 
-wss.on('connection', async (clientWs, _request, url) => {
-  if (!GEMINI_API_KEY) {
-    clientWs.send(JSON.stringify({ type: 'error', message: 'GEMINI_API_KEY not configured on Render server.' }));
+wss.on('connection', (clientWs, request, url) => {
+  const wsKeyPool = getRequestApiKeys(request);
+  if (wsKeyPool.length === 0) {
+    clientWs.send(JSON.stringify({ type: 'error', message: 'API key not configured on server. Add GEMINI_API_KEY in server environment or backup key in app Settings.' }));
     clientWs.close(1011, 'Server missing GEMINI_API_KEY');
     return;
   }
+  const activeWsApiKey = wsKeyPool[0];
 
   const mode = url.searchParams.get('mode') === 'translator' ? 'translator' : 'assistant';
   const voice = sanitizeVoice(url.searchParams.get('voice'));
   const sourceLang = sanitizeString(url.searchParams.get('sourceLang') || 'Auto Detect', 40);
   const targetLang = sanitizeString(url.searchParams.get('targetLang') || 'Hindi', 40);
   const deviceId = sanitizeDeviceId(url.searchParams.get('deviceId'));
+  const localTime = sanitizeString(url.searchParams.get('localTime') || '', 100);
 
-  let systemInstructionText =
+  const systemInstructionText =
     mode === 'translator'
       ? buildTranslatorInstruction(sourceLang, targetLang)
-      : RAJ_DEV_SYSTEM_INSTRUCTION;
+      : buildSystemInstructionWithTime(RAJ_DEV_SYSTEM_INSTRUCTION, localTime);
 
   let upstreamWs = null;
   let upstreamReady = false;
@@ -864,100 +906,11 @@ wss.on('connection', async (clientWs, _request, url) => {
     }
   };
 
-  const forwardToUpstream = (payloadObj) => {
-    const serialized = JSON.stringify(payloadObj);
-    if (upstreamReady && upstreamWs && upstreamWs.readyState === WebSocket.OPEN) {
-      upstreamWs.send(serialized);
-    } else if (pendingClientMessages.length < 60) {
-      pendingClientMessages.push(serialized);
-    }
-  };
-
-  clientWs.on('message', (raw) => {
-    let msg;
-    try {
-      msg = JSON.parse(raw.toString('utf8'));
-    } catch {
-      return;
-    }
-
-    if (msg.type === 'audio' && typeof msg.data === 'string') {
-      audioChunksIn++;
-      if (audioChunksIn === 1 || audioChunksIn % 100 === 0) {
-        console.log(`[ws/live] Audio frames received: ${audioChunksIn} (last b64 len=${msg.data.length})`);
-      }
-      if (activeModelName.includes('2.0')) {
-        forwardToUpstream({
-          realtimeInput: {
-            mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: msg.data }],
-          },
-        });
-      } else {
-        forwardToUpstream({
-          realtimeInput: {
-            audio: {
-              mimeType: 'audio/pcm;rate=16000',
-              data: msg.data,
-            },
-          },
-        });
-      }
-    } else if (msg.type === 'video' && typeof msg.data === 'string') {
-      if (activeModelName.includes('2.0')) {
-        forwardToUpstream({
-          realtimeInput: {
-            mediaChunks: [{ mimeType: 'image/jpeg', data: msg.data }],
-          },
-        });
-      } else {
-        forwardToUpstream({
-          realtimeInput: {
-            video: {
-              mimeType: 'image/jpeg',
-              data: msg.data,
-            },
-          },
-        });
-      }
-    } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim()) {
-      const cleanText = sanitizeString(msg.text, 4000);
-      turnEndedEmitted = false;
-      turnUserTranscript = cleanText;
-      forwardToUpstream({
-        clientContent: {
-          turns: [{ role: 'user', parts: [{ text: cleanText }] }],
-          turnComplete: true,
-        },
-      });
-    }
-  });
-
-  clientWs.on('close', () => {
-    closed = true;
-    clearSetupTimer();
-    clearInterval(heartbeatTimer);
-    commitTurnToMongo();
-    if (upstreamWs && upstreamWs.readyState === WebSocket.OPEN) {
-      try { upstreamWs.close(1000, 'Client disconnected'); } catch {}
-    }
-  });
-
-  // Load last 24h conversation memory from MongoDB so Live Voice remembers all recent talks
-  if (mode === 'assistant') {
-    const recentDocs = await getRecent24hMemory(deviceId, 30);
-    if (closed) return;
-    const memoryBlock = build24hMemoryContext(recentDocs);
-    if (memoryBlock) {
-      systemInstructionText += memoryBlock;
-      console.log(`[ws/live] Loaded ${recentDocs.length} messages from last ${MEMORY_WINDOW_HOURS}h MongoDB memory.`);
-    }
-  }
-
   const connectUpstream = () => {
     if (closed) return;
     clearSetupTimer();
     if (modelIndex >= LIVE_MODELS.length) {
-      safeSendClient({ type: 'error', message: QUOTA_SLEEPING_MESSAGE });
+      safeSendClient({ type: 'error', message: 'Unable to open Live Voice upstream session.' });
       clientWs.close(1011, 'All live models failed');
       return;
     }
@@ -967,7 +920,7 @@ wss.on('connection', async (clientWs, _request, url) => {
     console.log(`[ws/live] Trying live model: ${modelName}`);
     const upstreamUrl =
       `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` +
-      `?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+      `?key=${encodeURIComponent(activeWsApiKey)}`;
 
     upstreamWs = new WebSocket(upstreamUrl);
     let setupDone = false;
@@ -997,9 +950,6 @@ wss.on('connection', async (clientWs, _request, url) => {
           systemInstruction: {
             parts: [{ text: systemInstructionText }],
           },
-          ...(mode === 'assistant' && ENABLE_WEB_SEARCH
-            ? { tools: [{ googleSearch: {} }] }
-            : {}),
           inputAudioTranscription: {},
           outputAudioTranscription: {},
           realtimeInputConfig: {
@@ -1095,11 +1045,7 @@ wss.on('connection', async (clientWs, _request, url) => {
         connectUpstream();
       } else {
         commitTurnToMongo();
-        const reasonStr = reason?.toString() || '';
-        if (isQuotaError(reasonStr)) {
-          safeSendClient({ type: 'error', message: QUOTA_SLEEPING_MESSAGE });
-        }
-        safeSendClient({ type: 'closed', code, reason: reasonStr });
+        safeSendClient({ type: 'closed', code, reason: reason?.toString() || '' });
         if (clientWs.readyState === WebSocket.OPEN) {
           clientWs.close(1000, 'Upstream session ended');
         }
@@ -1112,10 +1058,88 @@ wss.on('connection', async (clientWs, _request, url) => {
       if (!setupDone && modelIndex < LIVE_MODELS.length) {
         try { upstreamWs.close(); } catch {}
       } else {
-        safeSendClient({ type: 'error', message: formatClientError(err) });
+        safeSendClient({ type: 'error', message: err.message });
       }
     });
   };
+
+  const forwardToUpstream = (payloadObj) => {
+    const serialized = JSON.stringify(payloadObj);
+    if (upstreamReady && upstreamWs && upstreamWs.readyState === WebSocket.OPEN) {
+      upstreamWs.send(serialized);
+    } else if (pendingClientMessages.length < 60) {
+      pendingClientMessages.push(serialized);
+    }
+  };
+
+  clientWs.on('message', (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw.toString('utf8'));
+    } catch {
+      return;
+    }
+
+    if (msg.type === 'audio' && typeof msg.data === 'string') {
+      audioChunksIn++;
+      if (audioChunksIn === 1 || audioChunksIn % 100 === 0) {
+        console.log(`[ws/live] Audio frames received: ${audioChunksIn} (last b64 len=${msg.data.length})`);
+      }
+      if (activeModelName.includes('2.0')) {
+        forwardToUpstream({
+          realtimeInput: {
+            mediaChunks: [{ mimeType: 'audio/pcm;rate=16000', data: msg.data }],
+          },
+        });
+      } else {
+        forwardToUpstream({
+          realtimeInput: {
+            audio: {
+              mimeType: 'audio/pcm;rate=16000',
+              data: msg.data,
+            },
+          },
+        });
+      }
+    } else if (msg.type === 'video' && typeof msg.data === 'string') {
+      if (activeModelName.includes('2.0')) {
+        forwardToUpstream({
+          realtimeInput: {
+            mediaChunks: [{ mimeType: 'image/jpeg', data: msg.data }],
+          },
+        });
+      } else {
+        forwardToUpstream({
+          realtimeInput: {
+            video: {
+              mimeType: 'image/jpeg',
+              data: msg.data,
+            },
+          },
+        });
+      }
+    } else if (msg.type === 'text' && typeof msg.text === 'string' && msg.text.trim()) {
+      const cleanText = sanitizeString(msg.text, 4000);
+      turnEndedEmitted = false;
+      turnUserTranscript = cleanText;
+      forwardToUpstream({
+        clientContent: {
+          turns: [{ role: 'user', parts: [{ text: cleanText }] }],
+          turnComplete: true,
+        },
+      });
+    }
+  });
+
+  clientWs.on('close', () => {
+    closed = true;
+    clearSetupTimer();
+    clearInterval(heartbeatTimer);
+    commitTurnToMongo();
+    if (upstreamWs && upstreamWs.readyState === WebSocket.OPEN) {
+      try { upstreamWs.close(1000, 'Client disconnected'); } catch {}
+    }
+  });
 
   connectUpstream();
 });
