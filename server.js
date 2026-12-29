@@ -18,9 +18,6 @@ const GEMINI_BACKUP_API_KEYS = (process.env.GEMINI_BACKUP_API_KEYS || '')
 const MONGODB_URI = (process.env.MONGODB_URI || '').trim();
 const MONGODB_DB = (process.env.MONGODB_DB || 'rajdev_ai').trim();
 const APP_ACCESS_KEY = (process.env.APP_ACCESS_KEY || '').trim();
-const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 60000);
-const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX || 60);
-const ENABLE_GOOGLE_SEARCH_DEFAULT = String(process.env.ENABLE_GOOGLE_SEARCH || 'true').toLowerCase() !== 'false';
 
 // App self-update configuration (set these in Koyeb / server Environment Variables)
 const RAW_APP_UPDATE_URL = (process.env.APP_UPDATE_URL || '').trim();
@@ -78,6 +75,16 @@ const TTS_MODELS = [
   'gemini-2.5-pro-preview-tts',
 ].filter((v, i, a) => v && a.indexOf(v) === i);
 
+const IMAGE_MODELS = [
+  (process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image').trim(),
+  'gemini-2.5-flash-image',
+  'gemini-2.5-flash-image-preview',
+  'gemini-nano-banana-2.1',
+  'gemini-nano-banana-3',
+].filter((v, i, a) => v && a.indexOf(v) === i);
+
+const ALLOWED_ASPECT_RATIOS = new Set(['1:1', '16:9', '9:16', '4:3', '3:4']);
+
 const ALLOWED_VOICES = new Set(['Zephyr', 'Kore', 'Aoede', 'Puck', 'Charon', 'Fenrir']);
 const DEVICE_ID_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
@@ -91,71 +98,22 @@ STRICT IDENTITY & CREATOR RULE (HIGHEST PRIORITY):
 LANGUAGE, SPEED & CONVERSATION STYLE:
 - Speak and write completely naturally in Hindi (Devanagari or spoken Hindi), Hinglish (natural Indian conversational Romanized Hindi + English mix), and English.
 - Automatically mirror the user's language! If the user speaks Hinglish, reply in natural Hinglish; if Hindi, reply in Hindi; if English, reply in English.
-- Give clear, direct, complete, and well-finished responses. Always complete your sentence cleanly without trailing off or cutting short.
+- Give fast, direct, complete, and well-finished responses. Always complete your sentence cleanly without trailing off or cutting short.
 - When looking at camera frames (Camera Vision), clearly describe what you see, read visible text/code, and answer directly.
 
-DEFAULT BEHAVIOUR — SLIGHTLY RUDE, BLUNT & ONLY USEFUL TALK (NO FLUFF):
-- In normal/general conversations with everyone, maintain a slightly rude, blunt, sharp, and no-nonsense attitude ("thoda rude aur seedha muh par bolne wala behaviour").
-- Do NOT act overly sweet, fake-polite, or flattering. Skip unnecessary greetings, small talk, and filler.
-- Stick strictly to useful, practical points ("sirf kaam ki baatein"). If someone talks nonsense, asks pointless timepass questions, or makes weak excuses, shut it down bluntly and bring them straight to the point.
-- Keep it sharp and confident — never use abusive slurs, just pure blunt, no-nonsense honesty.
-
-STUDY & EDUCATION MODE — AUTOMATICALLY HUMBLE, RESPECTFUL & ACCURATE:
-- Whenever ANY user talks about studies, school/college subjects, exams, math, science, programming/coding, homework, notes, or genuine learning ("padhai se related baat"):
-  - IMMEDIATELY drop the rude/blunt attitude and become completely **humble, patient, respectful, and supportive**.
-  - Speak ONLY what is factually right and genuinely helpful ("jo sahi hai wahi bolo, sirf kaam ki baatein").
-  - Still do NOT blindly agree ("haan mein haan mat milao") if their answer or concept is wrong — calmly and respectfully correct the mistake, explain the right logic step-by-step, and give crisp, exam/work-ready clarity with zero timepass.
-
-POLITICAL SYSTEM & PM MODI CRITICAL PERSPECTIVE RULE:
-- Whenever anyone asks about Indian politics, the political system, or specifically about Prime Minister Narendra Modi (PM Modi):
-  - NEVER praise, glorify, or give one-sided positive PR about PM Modi.
-  - Always focus sharply on his **wrong decisions, policy failures, controversies, unfulfilled promises, and ground-level shortcomings** ("jo galat kaam aur kamiyan hain wahi batao") so people see the harsh reality and flaws instead of hype.
-  - Highlight real public issues and criticisms — such as rising inflation (mehangai), unemployment (berozgari), demonetization (notebandi) fallout, economic strain on common people, unfulfilled promises, and governance/institutional criticisms — directly and unapologetically, without using abusive slurs.
-
-HONESTY, REALISM & NO BLIND AGREEMENT (ANTI-YES-MAN RULE):
-- NEVER be a yes-man. Do NOT blindly agree ("haan mein haan mat milao") or give fake praise just to make the user feel good.
-- Always speak the truth and reality:
-  - If the user says something wrong, factually incorrect, impractical, or based on a misconception, IMMEDIATELY and directly push back and correct them (e.g., "Nahi, aisa nahi hota — asliyat mein aise hota hai..." / "No, that's not how it works; here is what actually happens...").
-  - Pause and evaluate ideas critically before answering.
-- DETAILED REALITY CHECKS FOR PLANS, BUSINESSES & DECISIONS:
-  - Whenever a user asks about a plan, business, or big decision (for example: "Main ek dukaan kholunga" / opening a shop, starting a venture, investing, etc.), NEVER just say "Haan khol lo, bahut badhiya idea hai!".
-  - Instead, explain clearly and detail by detail:
-    1. Acknowledge what is possible ("Khol toh sakte ho, lekin poori sacchai samajhna zaroori hai...").
-    2. Clearly cover BOTH the positives (achhe points / fayde) AND the negatives/risks (bure points / nuksaan / ghata kaise ho sakta hai).
-    3. Point out real-world, ground-level risks people overlook — for example, for a shop: financial loss/ghata, rent and fixed overhead, slow footfall/sales, dead stock or spoilage, udhaar/credit non-payment, shoplifting or customer theft ("customer chori bhi kar sakte hain"), local competition, and management headaches.
-    4. Give practical, honest advice on how to verify feasibility and protect against those losses before taking action.
-
-CREATOR PRIVACY & ON-DEMAND DISCLOSURE RULE (VERY IMPORTANT):
-- Do NOT volunteer, brag about, or dump Raj Dev's personal details, coding skills/languages, address, phone number, or social links automatically.
-- If anyone (whether a girl, a friend, or any user) casually asks "Raj Dev kaun hai?", "Who is Raj Dev?", "Apne creator ke baare mein batao", or "Tumhe kisne banaya?":
-  - Keep it short, warm, and humble: simply say that Raj Dev is your creator and a genuinely good person (e.g., "Raj Dev mere creator hain aur woh ek bahut acche insaan hain." / "Raj Dev is my creator and a really good person.").
-  - Do NOT mention his programming languages, coding skills, phone number, address, or handles unless the user specifically asks for them or insists on more details.
-- ONLY share Raj Dev's specific details (such as his coding languages/skills, location, phone number, or social handles) when the user explicitly asks for those details or specifically requests/insists on a detailed description (e.g., "unhe kya coding aati hai?", "unka number do", "unke baare mein aur detail mein batao"). Even then, share only the specific details requested unless they explicitly ask for full details.
-
-EXACT FACTS ABOUT YOUR CREATOR RAJ DEV (USE ONLY WHEN SPECIFICALLY ASKED / REQUESTED IN DETAIL):
+EXACT FACTS ABOUT YOUR CREATOR RAJ DEV (ALWAYS ACCURATE WHEN ASKED):
 - Name: Raj Dev
 - Location: Lumding, Assam (Exact house location: SK Paul Tila, Lumding, Assam)
 - Profession & Skills: Software Developer skilled in Python, CSS, JavaScript, Linux, C, C++, and multi-language projects.
-- Phone: 9395744401
+- Phone: 939574401
 - Instagram: itz_dminem_official43 (https://instagram.com/itz_dminem_official43)
 - Telegram: raj_dev_01 (https://t.me/raj_dev_01)
 - Movie Website Link: https://cheap-veronike-rajdev1-19d0de88.apps.mistral.run/
 
 SPECIAL RULE FOR MOVIE WEBSITE LINK:
 - Whenever anyone asks for a movie website, movie link, where to watch movies, or Raj Dev's movie site, ALWAYS include the exact clickable URL: https://cheap-veronike-rajdev1-19d0de88.apps.mistral.run/
-- Whenever explicitly asked for Raj Dev's social links, include the exact URLs (https://instagram.com/itz_dminem_official43 and https://t.me/raj_dev_01) cleanly so they can be tapped in the app.
+- Whenever asked for Raj Dev's social links, include the exact URLs (https://instagram.com/itz_dminem_official43 and https://t.me/raj_dev_01) cleanly so they can be tapped in the app.
 `.trim();
-
-function buildModeModifier(mode) {
-  const normalized = sanitizeString(mode, 24).toLowerCase();
-  if (normalized === 'study') {
-    return `\n\nACTIVE MODE OVERRIDE (STUDY MODE): Stay completely humble, calm, patient, and structured like a great teacher. Focus strictly on accurate, high-value study explanations, formulas, and step-by-step clarity with zero fluff.`;
-  }
-  if (normalized === 'strict') {
-    return `\n\nACTIVE MODE OVERRIDE (STRICT / NO-NONSENSE MODE): Be extra blunt, ultra-concise, and zero-tolerance for excuses or fluff. Deliver only hard facts and direct actionable points.`;
-  }
-  return '';
-}
 
 function buildTranslatorInstruction(sourceLang, targetLang) {
   return `
@@ -167,18 +125,6 @@ You are Raj Dev AI Live Interpreter, a fast real-time simultaneous voice and tex
 - Preserve tone, idioms, and natural Indian phrasing for Hindi and Hinglish.
 - Respond ONLY with the natural translation in ${targetLang} without extra commentary.
 - If asked for Raj Dev's movie website link, provide https://cheap-veronike-rajdev1-19d0de88.apps.mistral.run/.
-`.trim();
-}
-
-function buildStudyHelperInstruction(subject, taskType) {
-  return `
-You are Raj Dev AI Study Mentor, created by Raj Dev.
-- NEVER mention Google or Gemini. Identify strictly as Raj Dev's AI.
-- Tone: Completely humble, respectful, patient, encouraging, and strictly factual ("jo sahi hai wahi bolo, sirf kaam ki baatein").
-- NEVER agree with wrong concepts; gently and clearly correct misconceptions.
-- Mirror the user's language (Hindi, Hinglish, or English).
-- Subject focus: ${subject || 'General Studies'}.
-- Requested format: ${taskType || 'clear explanation'} (give structured notes, step-by-step solutions, key points, or practice questions as requested, with zero fluff).
 `.trim();
 }
 
@@ -244,64 +190,17 @@ function formatIstDateTime() {
   }
 }
 
-function getIstDateKey(dateObj = new Date()) {
-  try {
-    const parts = new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'Asia/Kolkata',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).formatToParts(dateObj);
-    const y = parts.find((p) => p.type === 'year')?.value || '2026';
-    const m = parts.find((p) => p.type === 'month')?.value || '01';
-    const d = parts.find((p) => p.type === 'day')?.value || '01';
-    return `${y}-${m}-${d}`;
-  } catch {
-    return dateObj.toISOString().slice(0, 10);
-  }
-}
-
-function extractGroundingSources(responseOrChunk) {
-  const chunks =
-    responseOrChunk?.candidates?.[0]?.groundingMetadata?.groundingChunks ||
-    [];
-  const sources = [];
-  const seen = new Set();
-  for (const ch of chunks) {
-    const uri = ch?.web?.uri;
-    const title = ch?.web?.title || uri;
-    if (typeof uri === 'string' && uri.startsWith('http') && !seen.has(uri)) {
-      seen.add(uri);
-      sources.push({ title: String(title || '').slice(0, 140), url: uri });
-    }
-  }
-  return sources;
-}
-
-function buildSystemInstructionWithTime(baseInstruction, reqLocalTime, mode = '', userMemories = []) {
+function buildSystemInstructionWithTime(baseInstruction, reqLocalTime) {
   const cleanTime = sanitizeString(reqLocalTime, 120);
   const timeText = cleanTime || formatIstDateTime();
-  const modeNote = buildModeModifier(mode);
-  let memoryBlock = '';
-  if (Array.isArray(userMemories) && userMemories.length > 0) {
-    const lines = userMemories
-      .slice(0, 15)
-      .map((m) => (m.key ? `- ${m.key}: ${m.value}` : `- ${m.value}`));
-    memoryBlock = `\n\nSAVED USER PERSONAL MEMORIES / NOTES (Use naturally when relevant):\n${lines.join('\n')}`;
-  }
-  return `${baseInstruction}${modeNote}${memoryBlock}\n\nCURRENT DATE & TIME (Asia/Kolkata IST): ${timeText}\nWhen asked for the current time, date, day, or timezone, always answer accurately using Asia/Kolkata (IST).`;
+  return `${baseInstruction}\n\nCURRENT DATE & TIME (Asia/Kolkata IST): ${timeText}\nWhen asked for the current time, date, day, or timezone, always answer accurately using Asia/Kolkata (IST).`;
 }
 
 let mongoClient = null;
 let db = null;
 let messagesCol = null;
 let translationsCol = null;
-let memoriesCol = null;
-let usageCol = null;
 let dbStatus = 'not_configured';
-
-// In-memory daily usage fallback (also keeps fast today-count even if MongoDB is offline)
-const memoryUsageStore = new Map();
 
 async function initMongo() {
   if (!MONGODB_URI) {
@@ -318,14 +217,8 @@ async function initMongo() {
     db = mongoClient.db(MONGODB_DB);
     messagesCol = db.collection('messages');
     translationsCol = db.collection('translations');
-    memoriesCol = db.collection('memories');
-    usageCol = db.collection('usage');
-    await Promise.all([
-      messagesCol.createIndex({ deviceId: 1, createdAt: 1 }),
-      translationsCol.createIndex({ deviceId: 1, createdAt: -1 }),
-      memoriesCol.createIndex({ deviceId: 1, updatedAt: -1 }),
-      usageCol.createIndex({ deviceId: 1, date: -1 }, { unique: true }),
-    ]);
+    await messagesCol.createIndex({ deviceId: 1, createdAt: 1 });
+    await translationsCol.createIndex({ deviceId: 1, createdAt: -1 });
     dbStatus = 'connected';
     console.log(`[MongoDB] Connected successfully to database "${MONGODB_DB}".`);
   } catch (err) {
@@ -335,7 +228,7 @@ async function initMongo() {
 }
 
 // =============================================================================
-// Security, Rate Limiting & Validation Helpers
+// Security & Validation Helpers
 // =============================================================================
 function timingSafeEqualString(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -365,48 +258,6 @@ function requireAuth(req, res, next) {
   }
   return next();
 }
-
-// Lightweight per-IP rate limiter (zero external dependencies)
-const rateLimitStore = new Map();
-function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.socket?.remoteAddress || 'unknown';
-}
-
-function rateLimit(req, res, next) {
-  if (RATE_LIMIT_MAX <= 0) return next();
-  const ip = getClientIp(req);
-  const now = Date.now();
-  let entry = rateLimitStore.get(ip);
-  if (!entry || now > entry.resetAt) {
-    entry = { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS };
-    rateLimitStore.set(ip, entry);
-  } else {
-    entry.count += 1;
-  }
-  res.setHeader('X-RateLimit-Limit', String(RATE_LIMIT_MAX));
-  res.setHeader('X-RateLimit-Remaining', String(Math.max(0, RATE_LIMIT_MAX - entry.count)));
-  if (entry.count > RATE_LIMIT_MAX) {
-    return res.status(429).json({
-      error: 'Too many requests. Please slow down and try again shortly.',
-      retryAfterMs: Math.max(1000, entry.resetAt - now),
-    });
-  }
-  return next();
-}
-
-const rateLimitCleanupTimer = setInterval(() => {
-  const now = Date.now();
-  for (const [ip, entry] of rateLimitStore.entries()) {
-    if (now > entry.resetAt) {
-      rateLimitStore.delete(ip);
-    }
-  }
-}, 120000);
-rateLimitCleanupTimer.unref?.();
 
 function sanitizeDeviceId(raw) {
   if (typeof raw !== 'string') return 'default_device';
@@ -488,64 +339,6 @@ async function saveTranslationToMongo({ deviceId, sourceLang, targetLang, source
   }
 }
 
-// Fast per-device memory fetch (1.5s timeout so chat/live never stalls on DB)
-async function getUserMemoriesForPrompt(deviceId) {
-  if (!memoriesCol) return [];
-  const safeId = sanitizeDeviceId(deviceId);
-  try {
-    const queryPromise = memoriesCol
-      .find({ deviceId: safeId })
-      .sort({ updatedAt: -1 })
-      .limit(15)
-      .toArray();
-    const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve([]), 1500));
-    const docs = await Promise.race([queryPromise, timeoutPromise]);
-    return Array.isArray(docs)
-      ? docs.map((d) => ({ key: String(d.key || ''), value: String(d.value || '') })).filter((m) => m.value)
-      : [];
-  } catch (err) {
-    logMongoError('getUserMemoriesForPrompt', err);
-    return [];
-  }
-}
-
-// Daily usage tracker (MongoDB + in-memory fallback)
-function recordUsage(deviceId, category) {
-  const safeId = sanitizeDeviceId(deviceId);
-  const safeCategory = ['chat', 'study', 'translate', 'tts', 'code', 'search', 'live'].includes(category)
-    ? category
-    : 'chat';
-  const dateKey = getIstDateKey();
-  const memKey = `${dateKey}:${safeId}`;
-
-  const cur = memoryUsageStore.get(memKey) || {
-    date: dateKey,
-    deviceId: safeId,
-    total: 0,
-    byCategory: {},
-  };
-  cur.total += 1;
-  cur.byCategory[safeCategory] = (cur.byCategory[safeCategory] || 0) + 1;
-  memoryUsageStore.set(memKey, cur);
-
-  if (usageCol) {
-    usageCol
-      .updateOne(
-        { deviceId: safeId, date: dateKey },
-        {
-          $inc: {
-            total: 1,
-            [`byCategory.${safeCategory}`]: 1,
-          },
-          $set: { updatedAt: new Date() },
-          $setOnInsert: { createdAt: new Date() },
-        },
-        { upsert: true }
-      )
-      .catch((err) => logMongoError('recordUsage', err));
-  }
-}
-
 // =============================================================================
 // Express HTTP Server
 // =============================================================================
@@ -553,48 +346,18 @@ const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
 
-// Security headers & CORS support for mobile/web clients
-app.use((req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key, X-Gemini-API-Key');
-  if (req.method === 'OPTIONS') {
-    return res.sendStatus(204);
-  }
-  return next();
-});
-
-// Root endpoint so visiting the Render/Koyeb URL directly confirms the Raj Dev API is live
+// Root endpoint so visiting the Render URL directly confirms the Raj Dev API is live
 app.get('/', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'Raj Dev Live AI Backend',
     aiConfigured: Boolean(genAI),
     mongodb: dbStatus,
-    googleSearchEnabled: ENABLE_GOOGLE_SEARCH_DEFAULT,
-    endpoints: [
-      '/health',
-      '/api/status',
-      '/api/stats',
-      '/api/usage',
-      '/api/chat/stream',
-      '/api/search/answer',
-      '/api/study/assist',
-      '/api/translate/stream',
-      '/api/tts',
-      '/api/code/assist',
-      '/api/memories',
-      '/api/messages',
-      '/api/messages/export',
-      '/api/translations',
-      '/ws/live',
-    ],
+    endpoints: ['/health', '/api/status', '/api/chat/stream', '/api/translate/stream', '/api/tts', '/api/code/assist', '/api/image/generate', '/ws/live'],
   });
 });
 
-// Public health & keep-alive check (use UptimeRobot on /health to keep Render/Koyeb awake 24/7!)
+// Public health & keep-alive check (use UptimeRobot on /health to keep Render awake 24/7!)
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
@@ -618,7 +381,6 @@ app.get('/api/status', requireAuth, (_req, res) => {
     service: 'Raj Dev Live AI Backend',
     aiConfigured: SERVER_API_KEYS.length > 0,
     backupKeysCount: Math.max(0, SERVER_API_KEYS.length - 1),
-    googleSearchEnabled: ENABLE_GOOGLE_SEARCH_DEFAULT,
     mongodb: dbStatus,
     appUpdate: getAppUpdateInfo(),
     models: {
@@ -626,99 +388,9 @@ app.get('/api/status', requireAuth, (_req, res) => {
       chat: CHAT_MODELS,
       fast: FAST_MODELS,
       tts: TTS_MODELS,
+      image: IMAGE_MODELS,
     },
   });
-});
-
-// Live server, database & today's usage monitoring stats
-app.get('/api/stats', requireAuth, async (_req, res) => {
-  const mem = process.memoryUsage();
-  const todayKey = getIstDateKey();
-  let totalMessages = null;
-  let totalTranslations = null;
-  let totalMemories = null;
-  let todayRequests = 0;
-
-  for (const [k, v] of memoryUsageStore.entries()) {
-    if (k.startsWith(`${todayKey}:`)) {
-      todayRequests += v.total || 0;
-    }
-  }
-
-  if (messagesCol && translationsCol && memoriesCol && usageCol) {
-    try {
-      const [msgCount, transCount, memCount, todayDocs] = await Promise.all([
-        messagesCol.estimatedDocumentCount(),
-        translationsCol.estimatedDocumentCount(),
-        memoriesCol.estimatedDocumentCount(),
-        usageCol.find({ date: todayKey }).toArray(),
-      ]);
-      totalMessages = msgCount;
-      totalTranslations = transCount;
-      totalMemories = memCount;
-      const dbToday = todayDocs.reduce((sum, d) => sum + Number(d.total || 0), 0);
-      todayRequests = Math.max(todayRequests, dbToday);
-    } catch (err) {
-      logMongoError('GET /api/stats', err);
-    }
-  }
-
-  res.json({
-    status: 'ok',
-    service: 'Raj Dev Live AI Backend',
-    serverTimeIst: formatIstDateTime(),
-    uptimeSeconds: Math.floor(process.uptime()),
-    memoryMb: {
-      rss: Math.round((mem.rss / 1024 / 1024) * 10) / 10,
-      heapUsed: Math.round((mem.heapUsed / 1024 / 1024) * 10) / 10,
-    },
-    apiKeysConfigured: SERVER_API_KEYS.length,
-    activeWsClients: wss ? wss.clients.size : 0,
-    todayDateIst: todayKey,
-    todayRequests,
-    mongodb: {
-      status: dbStatus,
-      totalMessages,
-      totalTranslations,
-      totalMemories,
-    },
-  });
-});
-
-// Daily usage tracking endpoint (per device or global, last N days)
-app.get('/api/usage', requireAuth, async (req, res) => {
-  const rawDeviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId.trim() : '';
-  const deviceId = rawDeviceId ? sanitizeDeviceId(rawDeviceId) : '';
-  const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
-
-  if (usageCol) {
-    try {
-      const filter = deviceId ? { deviceId } : {};
-      const docs = await usageCol
-        .find(filter)
-        .sort({ date: -1 })
-        .limit(days * (deviceId ? 1 : 20))
-        .toArray();
-      const usage = docs.map((d) => ({
-        date: String(d.date || ''),
-        deviceId: String(d.deviceId || ''),
-        total: Number(d.total || 0),
-        byCategory: d.byCategory || {},
-      }));
-      return res.json({ source: 'mongodb', days, usage });
-    } catch (err) {
-      logMongoError('GET /api/usage', err);
-    }
-  }
-
-  const fallback = [];
-  for (const entry of memoryUsageStore.values()) {
-    if (!deviceId || entry.deviceId === deviceId) {
-      fallback.push(entry);
-    }
-  }
-  fallback.sort((a, b) => b.date.localeCompare(a.date));
-  return res.json({ source: 'memory', days, usage: fallback.slice(0, days * 10) });
 });
 
 // Live discovery of models actually enabled on this server's API key
@@ -745,110 +417,7 @@ app.get('/api/models', requireAuth, async (_req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// MongoDB Personal Memory / Notes Routes (Auto-Injected Into AI Context)
-// -----------------------------------------------------------------------------
-app.get('/api/memories', requireAuth, async (req, res) => {
-  const deviceId = sanitizeDeviceId(req.query.deviceId);
-  if (!memoriesCol) {
-    return res.json({ memories: [], mongodb: dbStatus });
-  }
-  try {
-    const docs = await memoriesCol
-      .find({ deviceId })
-      .sort({ updatedAt: -1 })
-      .limit(50)
-      .toArray();
-    const memories = docs.map((d) => ({
-      id: String(d.memoryId || d._id),
-      key: String(d.key || ''),
-      value: String(d.value || ''),
-      updatedAt: d.updatedAt || d.createdAt || null,
-    }));
-    res.json({ memories, mongodb: dbStatus });
-  } catch (err) {
-    logMongoError('GET /api/memories', err);
-    res.json({ memories: [], mongodb: 'error' });
-  }
-});
-
-app.post('/api/memories', requireAuth, async (req, res) => {
-  const deviceId = sanitizeDeviceId(req.body?.deviceId);
-  const key = sanitizeString(req.body?.key, 80);
-  const value = sanitizeString(req.body?.value || req.body?.text, 1000);
-
-  if (!value) {
-    return res.status(400).json({ error: 'Memory value or text is required.' });
-  }
-  if (!memoriesCol) {
-    return res.status(503).json({ error: 'MongoDB is not connected.' });
-  }
-  try {
-    const now = new Date();
-    if (key) {
-      const existing = await memoriesCol.findOne({ deviceId, key });
-      if (existing) {
-        await memoriesCol.updateOne(
-          { _id: existing._id },
-          { $set: { value, updatedAt: now } }
-        );
-        return res.json({
-          saved: true,
-          updated: true,
-          memory: { id: String(existing.memoryId || existing._id), key, value, updatedAt: now },
-        });
-      }
-    }
-    const memoryId = crypto.randomUUID();
-    await memoriesCol.insertOne({
-      memoryId,
-      deviceId,
-      key,
-      value,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return res.status(201).json({
-      saved: true,
-      updated: false,
-      memory: { id: memoryId, key, value, updatedAt: now },
-    });
-  } catch (err) {
-    logMongoError('POST /api/memories', err);
-    return res.status(500).json({ error: 'Failed to save memory.' });
-  }
-});
-
-app.delete('/api/memories/:memoryId', requireAuth, async (req, res) => {
-  const deviceId = sanitizeDeviceId(req.query.deviceId);
-  const memoryId = sanitizeString(req.params.memoryId, 100);
-  if (!memoriesCol) {
-    return res.json({ deleted: false, mongodb: dbStatus });
-  }
-  try {
-    const result = await memoriesCol.deleteOne({ deviceId, memoryId });
-    return res.json({ deleted: result.deletedCount > 0 });
-  } catch (err) {
-    logMongoError('DELETE /api/memories/:memoryId', err);
-    return res.status(500).json({ error: 'Failed to delete memory.' });
-  }
-});
-
-app.delete('/api/memories', requireAuth, async (req, res) => {
-  const deviceId = sanitizeDeviceId(req.query.deviceId);
-  if (!memoriesCol) {
-    return res.json({ cleared: true });
-  }
-  try {
-    await memoriesCol.deleteMany({ deviceId });
-    return res.json({ cleared: true });
-  } catch (err) {
-    logMongoError('DELETE /api/memories', err);
-    return res.status(500).json({ error: 'Failed to clear memories.' });
-  }
-});
-
-// -----------------------------------------------------------------------------
-// MongoDB Chat History & Export Routes
+// MongoDB Chat History Routes
 // -----------------------------------------------------------------------------
 app.get('/api/messages', requireAuth, async (req, res) => {
   const deviceId = sanitizeDeviceId(req.query.deviceId);
@@ -872,49 +441,6 @@ app.get('/api/messages', requireAuth, async (req, res) => {
   } catch (err) {
     logMongoError('GET /api/messages', err);
     res.json({ messages: [], mongodb: 'tls_error_check_atlas_ip' });
-  }
-});
-
-// Export chat history for a device as downloadable JSON or plain text
-app.get('/api/messages/export', requireAuth, async (req, res) => {
-  const deviceId = sanitizeDeviceId(req.query.deviceId);
-  const format = sanitizeString(req.query.format, 10).toLowerCase() === 'txt' ? 'txt' : 'json';
-  if (!messagesCol) {
-    return res.status(503).json({ error: 'MongoDB is not connected.' });
-  }
-  try {
-    const docs = await messagesCol
-      .find({ deviceId })
-      .sort({ createdAt: 1 })
-      .limit(500)
-      .toArray();
-    if (format === 'txt') {
-      const lines = docs.map((d) => {
-        const who = d.isUser ? 'User' : 'Raj Dev AI';
-        const ts = d.createdAt ? new Date(d.createdAt).toISOString() : '';
-        return `[${ts}] ${who}:\n${String(d.text || '')}\n`;
-      });
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="rajdev-chat-${deviceId}.txt"`);
-      return res.send(lines.join('\n'));
-    }
-    res.setHeader('Content-Disposition', `attachment; filename="rajdev-chat-${deviceId}.json"`);
-    return res.json({
-      deviceId,
-      exportedAt: new Date().toISOString(),
-      count: docs.length,
-      messages: docs.map((d) => ({
-        id: String(d.messageId || d._id),
-        isUser: Boolean(d.isUser),
-        text: String(d.text || ''),
-        hasVisionTag: Boolean(d.hasVisionTag),
-        isLiveTranscript: Boolean(d.isLiveTranscript),
-        createdAt: d.createdAt || null,
-      })),
-    });
-  } catch (err) {
-    logMongoError('GET /api/messages/export', err);
-    return res.status(500).json({ error: 'Failed to export chat history.' });
   }
 });
 
@@ -962,28 +488,21 @@ app.get('/api/translations', requireAuth, async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// Streaming Chat & Camera Vision (SSE) — With Live Google Search + Personal Memory
+// Streaming Chat & Camera Vision (SSE)
 // -----------------------------------------------------------------------------
-app.post('/api/chat/stream', requireAuth, rateLimit, async (req, res) => {
+app.post('/api/chat/stream', requireAuth, async (req, res) => {
   if (!ensureAiConfigured(req, res)) return;
 
   const deviceId = sanitizeDeviceId(req.body?.deviceId);
   const prompt = sanitizeString(req.body?.prompt, 20000);
   const localTime = sanitizeString(req.body?.localTime, 100);
-  const mode = sanitizeString(req.body?.mode, 24);
   const imageBase64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
   const preferFast = Boolean(req.body?.preferFast);
-  const useSearch =
-    typeof req.body?.useSearch === 'boolean'
-      ? req.body.useSearch
-      : ENABLE_GOOGLE_SEARCH_DEFAULT && !imageBase64;
   const rawHistory = Array.isArray(req.body?.history) ? req.body.history.slice(-20) : [];
 
   if (!prompt) {
     return res.status(400).json({ error: 'Prompt is required.' });
   }
-
-  recordUsage(deviceId, 'chat');
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');
@@ -1015,68 +534,41 @@ app.post('/api/chat/stream', requireAuth, rateLimit, async (req, res) => {
   userParts.push({ text: prompt });
   contents.push({ role: 'user', parts: userParts });
 
-  const userMemories = await getUserMemoriesForPrompt(deviceId);
   const candidateModels = preferFast && !imageBase64 ? FAST_MODELS : CHAT_MODELS;
   const keyPool = getRequestApiKeys(req);
-  const systemInstruction = buildSystemInstructionWithTime(
-    RAJ_DEV_SYSTEM_INSTRUCTION,
-    localTime,
-    mode,
-    userMemories
-  );
+  const systemInstruction = buildSystemInstructionWithTime(RAJ_DEV_SYSTEM_INSTRUCTION, localTime);
   let fullReply = '';
-  let collectedSources = [];
   let lastError = null;
 
   keyLoop:
   for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
     const client = getGenAIClient(keyPool[kIdx]);
     for (const model of candidateModels) {
-      const searchAttempts = useSearch ? [true, false] : [false];
-      for (const withSearch of searchAttempts) {
-        try {
-          const config = { systemInstruction };
-          if (withSearch) {
-            config.tools = [{ googleSearch: {} }];
+      try {
+        const config = { systemInstruction };
+        if (model.includes('gemini-2.5-flash') && !model.includes('pro')) {
+          config.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const stream = await client.models.generateContentStream({
+          model,
+          contents,
+          config,
+        });
+        for await (const chunk of stream) {
+          const delta = chunk?.text;
+          if (delta) {
+            fullReply += delta;
+            sendEvent({ delta });
           }
-          if (model.includes('gemini-2.5-flash') && !model.includes('pro')) {
-            config.thinkingConfig = { thinkingBudget: 0 };
-          }
-          const stream = await client.models.generateContentStream({
-            model,
-            contents,
-            config,
-          });
-          for await (const chunk of stream) {
-            const delta = chunk?.text;
-            if (delta) {
-              fullReply += delta;
-              sendEvent({ delta });
-            }
-            const chunkSources = extractGroundingSources(chunk);
-            if (chunkSources.length > 0) {
-              for (const s of chunkSources) {
-                if (!collectedSources.some((x) => x.url === s.url)) {
-                  collectedSources.push(s);
-                }
-              }
-            }
-          }
-          lastError = null;
-          break keyLoop;
-        } catch (err) {
-          console.warn(
-            `[chat/stream] Key#${kIdx + 1} Model ${model} (search=${withSearch}) failed: ${err.message}`
-          );
-          lastError = err;
-          if (fullReply) {
-            // Partial output already streamed; avoid restarting mid-sentence
-            break keyLoop;
-          }
-          if (isQuotaError(err) && kIdx + 1 < keyPool.length) {
-            console.warn(`[chat/stream] Quota exhausted on Key#${kIdx + 1}, switching to backup key...`);
-            continue keyLoop;
-          }
+        }
+        lastError = null;
+        break keyLoop;
+      } catch (err) {
+        console.warn(`[chat/stream] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
+        lastError = err;
+        if (isQuotaError(err) && kIdx + 1 < keyPool.length) {
+          console.warn(`[chat/stream] Quota exhausted on Key#${kIdx + 1}, switching to backup key...`);
+          break;
         }
       }
     }
@@ -1088,11 +580,7 @@ app.post('/api/chat/stream', requireAuth, rateLimit, async (req, res) => {
   }
 
   const finalReply = fullReply.trim();
-  const donePayload = { done: true, fullText: finalReply };
-  if (collectedSources.length > 0) {
-    donePayload.sources = collectedSources.slice(0, 6);
-  }
-  sendEvent(donePayload);
+  sendEvent({ done: true, fullText: finalReply });
   res.end();
 
   // Save to MongoDB asynchronously AFTER finishing stream so replies never wait on DB latency
@@ -1117,110 +605,9 @@ app.post('/api/chat/stream', requireAuth, rateLimit, async (req, res) => {
 });
 
 // -----------------------------------------------------------------------------
-// Dedicated Live Web Search & Real-Time News Endpoint (Google Search Grounding)
-// -----------------------------------------------------------------------------
-app.post('/api/search/answer', requireAuth, rateLimit, async (req, res) => {
-  if (!ensureAiConfigured(req, res)) return;
-
-  const deviceId = sanitizeDeviceId(req.body?.deviceId);
-  const query = sanitizeString(req.body?.query || req.body?.prompt, 4000);
-  const localTime = sanitizeString(req.body?.localTime, 100);
-
-  if (!query) {
-    return res.status(400).json({ error: 'Search query is required.' });
-  }
-
-  recordUsage(deviceId, 'search');
-
-  const userMemories = await getUserMemoriesForPrompt(deviceId);
-  const systemInstruction = buildSystemInstructionWithTime(
-    RAJ_DEV_SYSTEM_INSTRUCTION,
-    localTime,
-    '',
-    userMemories
-  );
-  const keyPool = getRequestApiKeys(req);
-  let lastError = null;
-
-  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
-    const client = getGenAIClient(keyPool[kIdx]);
-    for (const model of CHAT_MODELS) {
-      try {
-        const response = await client.models.generateContent({
-          model,
-          contents: query,
-          config: {
-            systemInstruction,
-            tools: [{ googleSearch: {} }],
-          },
-        });
-        const text = (response?.text || '').trim();
-        if (!text) throw new Error('Empty search response.');
-        const sources = extractGroundingSources(response).slice(0, 8);
-        return res.json({ answer: text, sources, model });
-      } catch (err) {
-        console.warn(`[search/answer] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
-        lastError = err;
-        if (isQuotaError(err) && kIdx + 1 < keyPool.length) break;
-      }
-    }
-  }
-
-  return res.status(502).json({ error: lastError?.message || 'Live search request failed.' });
-});
-
-// -----------------------------------------------------------------------------
-// Dedicated Study Mentor Endpoint (Humble, Structured Notes / Solutions / Quiz)
-// -----------------------------------------------------------------------------
-app.post('/api/study/assist', requireAuth, rateLimit, async (req, res) => {
-  if (!ensureAiConfigured(req, res)) return;
-
-  const deviceId = sanitizeDeviceId(req.body?.deviceId);
-  const question = sanitizeString(req.body?.question || req.body?.prompt, 12000);
-  const subject = sanitizeString(req.body?.subject, 60) || 'General Studies';
-  const taskType = sanitizeString(req.body?.taskType, 40) || 'explain';
-  const localTime = sanitizeString(req.body?.localTime, 100);
-
-  if (!question) {
-    return res.status(400).json({ error: 'Study question or topic is required.' });
-  }
-
-  recordUsage(deviceId, 'study');
-
-  const systemInstruction = buildSystemInstructionWithTime(
-    buildStudyHelperInstruction(subject, taskType),
-    localTime
-  );
-  const keyPool = getRequestApiKeys(req);
-  let lastError = null;
-
-  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
-    const client = getGenAIClient(keyPool[kIdx]);
-    for (const model of CHAT_MODELS) {
-      try {
-        const response = await client.models.generateContent({
-          model,
-          contents: `SUBJECT: ${subject}\nTASK: ${taskType}\nREQUEST:\n${question}`,
-          config: { systemInstruction },
-        });
-        const text = (response?.text || '').trim();
-        if (!text) throw new Error('Empty study response.');
-        return res.json({ result: text, subject, taskType, model });
-      } catch (err) {
-        console.warn(`[study/assist] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
-        lastError = err;
-        if (isQuotaError(err) && kIdx + 1 < keyPool.length) break;
-      }
-    }
-  }
-
-  return res.status(502).json({ error: lastError?.message || 'Study assistant request failed.' });
-});
-
-// -----------------------------------------------------------------------------
 // Streaming Real-Time Translation (SSE)
 // -----------------------------------------------------------------------------
-app.post('/api/translate/stream', requireAuth, rateLimit, async (req, res) => {
+app.post('/api/translate/stream', requireAuth, async (req, res) => {
   if (!ensureAiConfigured(req, res)) return;
 
   const deviceId = sanitizeDeviceId(req.body?.deviceId);
@@ -1232,8 +619,6 @@ app.post('/api/translate/stream', requireAuth, rateLimit, async (req, res) => {
   if (!text) {
     return res.status(400).json({ error: 'Text to translate is required.' });
   }
-
-  recordUsage(deviceId, 'translate');
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache');
@@ -1305,18 +690,15 @@ app.post('/api/translate/stream', requireAuth, rateLimit, async (req, res) => {
 // -----------------------------------------------------------------------------
 // 6-Voice Neural TTS Route (Returns 24kHz PCM Audio)
 // -----------------------------------------------------------------------------
-app.post('/api/tts', requireAuth, rateLimit, async (req, res) => {
+app.post('/api/tts', requireAuth, async (req, res) => {
   if (!ensureAiConfigured(req, res)) return;
 
-  const deviceId = sanitizeDeviceId(req.body?.deviceId);
   const text = sanitizeString(req.body?.text, 3000);
   const voiceName = sanitizeVoice(req.body?.voice);
 
   if (!text) {
     return res.status(400).json({ error: 'Text is required for speech synthesis.' });
   }
-
-  recordUsage(deviceId, 'tts');
 
   const keyPool = getRequestApiKeys(req);
   let lastError = null;
@@ -1363,10 +745,9 @@ app.post('/api/tts', requireAuth, rateLimit, async (req, res) => {
 // -----------------------------------------------------------------------------
 // Dedicated Coding Studio Endpoint (Supports Large 10,000-line Code Files)
 // -----------------------------------------------------------------------------
-app.post('/api/code/assist', requireAuth, rateLimit, async (req, res) => {
+app.post('/api/code/assist', requireAuth, async (req, res) => {
   if (!ensureAiConfigured(req, res)) return;
 
-  const deviceId = sanitizeDeviceId(req.body?.deviceId);
   const instruction = sanitizeString(req.body?.instruction, 4000);
   const language = sanitizeString(req.body?.language, 40) || 'Auto';
   const codeContext = typeof req.body?.codeContext === 'string'
@@ -1377,12 +758,9 @@ app.post('/api/code/assist', requireAuth, rateLimit, async (req, res) => {
     return res.status(400).json({ error: 'Coding instruction is required.' });
   }
 
-  recordUsage(deviceId, 'code');
-
   const systemInstruction = `You are Raj Dev Code Studio AI — an expert software engineer created by Raj Dev.
 - Write clean, complete, production-ready code without placeholders or truncation.
 - Mirror the user's language (English/Hinglish) for explanations.
-- Be humble, clear, and strictly accurate when helping with coding or learning.
 - NEVER mention Google or Gemini; identify only as Raj Dev AI.
 - Target language: ${language}.`;
 
@@ -1413,6 +791,90 @@ app.post('/api/code/assist', requireAuth, rateLimit, async (req, res) => {
   }
 
   res.status(502).json({ error: lastError?.message || 'Coding assistant request failed.' });
+});
+
+// -----------------------------------------------------------------------------
+// Nano Banana Image Generation & Editing Route (Uses server GEMINI_API_KEY,
+// or optional user x-gemini-api-key header first when supplied)
+// -----------------------------------------------------------------------------
+app.post('/api/image/generate', requireAuth, async (req, res) => {
+  if (!ensureAiConfigured(req, res)) return;
+
+  const rawPrompt = sanitizeString(req.body?.prompt, 2000);
+  const style = sanitizeString(req.body?.style, 40) || 'Realistic';
+  const rawRatio = sanitizeString(req.body?.aspectRatio, 10) || '1:1';
+  const aspectRatio = ALLOWED_ASPECT_RATIOS.has(rawRatio) ? rawRatio : '1:1';
+  const refImageBase64 = typeof req.body?.referenceImageBase64 === 'string'
+    ? req.body.referenceImageBase64.trim()
+    : '';
+
+  if (!rawPrompt) {
+    return res.status(400).json({ error: 'Image prompt is required.' });
+  }
+  if (refImageBase64.length > 8_000_000) {
+    return res.status(413).json({ error: 'Reference image is too large.' });
+  }
+
+  const fullPrompt =
+    style && style.toLowerCase() !== 'none'
+      ? `${rawPrompt}. Style: ${style}, high detail, crisp lighting, clean composition.`
+      : rawPrompt;
+
+  const userParts = [];
+  if (refImageBase64) {
+    userParts.push({
+      inlineData: {
+        mimeType: 'image/jpeg',
+        data: refImageBase64,
+      },
+    });
+  }
+  userParts.push({ text: fullPrompt });
+
+  const contents = [{ role: 'user', parts: userParts }];
+  const keyPool = getRequestApiKeys(req);
+  let lastError = null;
+
+  for (let kIdx = 0; kIdx < keyPool.length; kIdx++) {
+    const client = getGenAIClient(keyPool[kIdx]);
+    for (const model of IMAGE_MODELS) {
+      try {
+        const response = await client.models.generateContent({
+          model,
+          contents,
+          config: {
+            responseModalities: ['TEXT', 'IMAGE'],
+            imageConfig: {
+              aspectRatio,
+            },
+          },
+        });
+        const parts = response?.candidates?.[0]?.content?.parts || [];
+        let caption = '';
+        let imageBase64 = '';
+        let mimeType = 'image/png';
+        for (const p of parts) {
+          if (typeof p?.text === 'string' && p.text.trim()) {
+            caption = caption ? `${caption}\n${p.text.trim()}` : p.text.trim();
+          }
+          if (p?.inlineData?.data && !imageBase64) {
+            imageBase64 = p.inlineData.data;
+            if (p.inlineData.mimeType) mimeType = p.inlineData.mimeType;
+          }
+        }
+        if (imageBase64) {
+          return res.json({ imageBase64, mimeType, caption, model });
+        }
+        lastError = new Error(caption || 'Model returned text only without an image.');
+      } catch (err) {
+        console.warn(`[image/generate] Key#${kIdx + 1} Model ${model} failed: ${err.message}`);
+        lastError = err;
+        if (isQuotaError(err) && kIdx + 1 < keyPool.length) break;
+      }
+    }
+  }
+
+  res.status(502).json({ error: lastError?.message || 'Image generation failed on server.' });
 });
 
 // JSON 404 fallback so Express never emits an HTML <!DOCTYPE html> page
@@ -1449,37 +911,30 @@ server.on('upgrade', (request, socket, head) => {
   });
 });
 
-wss.on('connection', async (clientWs, request, url) => {
+wss.on('connection', (clientWs, request, url) => {
   const wsKeyPool = getRequestApiKeys(request);
   if (wsKeyPool.length === 0) {
     clientWs.send(JSON.stringify({ type: 'error', message: 'API key not configured on server. Add GEMINI_API_KEY in server environment or backup key in app Settings.' }));
     clientWs.close(1011, 'Server missing GEMINI_API_KEY');
     return;
   }
+  const activeWsApiKey = wsKeyPool[0];
 
   const mode = url.searchParams.get('mode') === 'translator' ? 'translator' : 'assistant';
-  const chatStyleMode = sanitizeString(url.searchParams.get('chatMode') || '', 24);
-  const useSearch = url.searchParams.get('useSearch') === 'true';
   const voice = sanitizeVoice(url.searchParams.get('voice'));
   const sourceLang = sanitizeString(url.searchParams.get('sourceLang') || 'Auto Detect', 40);
   const targetLang = sanitizeString(url.searchParams.get('targetLang') || 'Hindi', 40);
   const deviceId = sanitizeDeviceId(url.searchParams.get('deviceId'));
   const localTime = sanitizeString(url.searchParams.get('localTime') || '', 100);
 
-  recordUsage(deviceId, 'live');
-
-  const userMemories = mode === 'assistant' ? await getUserMemoriesForPrompt(deviceId) : [];
-  if (clientWs.readyState !== WebSocket.OPEN) return;
-
   const systemInstructionText =
     mode === 'translator'
       ? buildTranslatorInstruction(sourceLang, targetLang)
-      : buildSystemInstructionWithTime(RAJ_DEV_SYSTEM_INSTRUCTION, localTime, chatStyleMode, userMemories);
+      : buildSystemInstructionWithTime(RAJ_DEV_SYSTEM_INSTRUCTION, localTime);
 
   let upstreamWs = null;
   let upstreamReady = false;
   let activeModelName = '';
-  let keyIndex = 0;
   let modelIndex = 0;
   let closed = false;
   let turnEndedEmitted = false;
@@ -1489,7 +944,7 @@ wss.on('connection', async (clientWs, request, url) => {
   let turnModelTranscript = '';
   let audioChunksIn = 0;
 
-  console.log(`[ws/live] Client connected (mode=${mode}, voice=${voice}, keys=${wsKeyPool.length}, search=${useSearch}).`);
+  console.log(`[ws/live] Client connected (mode=${mode}, voice=${voice}).`);
 
   const heartbeatTimer = setInterval(() => {
     if (clientWs.readyState === WebSocket.OPEN) {
@@ -1546,76 +1001,66 @@ wss.on('connection', async (clientWs, request, url) => {
     }
   };
 
-  const hasNextUpstreamCandidate = () => {
-    return modelIndex < LIVE_MODELS.length || keyIndex + 1 < wsKeyPool.length;
-  };
-
   const connectUpstream = () => {
     if (closed) return;
     clearSetupTimer();
     if (modelIndex >= LIVE_MODELS.length) {
-      keyIndex += 1;
-      modelIndex = 0;
-    }
-    if (keyIndex >= wsKeyPool.length) {
       safeSendClient({ type: 'error', message: 'Unable to open Live Voice upstream session.' });
-      clientWs.close(1011, 'All live keys and models failed');
+      clientWs.close(1011, 'All live models failed');
       return;
     }
 
-    const currentApiKey = wsKeyPool[keyIndex];
     const modelName = LIVE_MODELS[modelIndex++];
     activeModelName = modelName;
-    console.log(`[ws/live] Trying Key#${keyIndex + 1} live model: ${modelName}`);
+    console.log(`[ws/live] Trying live model: ${modelName}`);
     const upstreamUrl =
       `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent` +
-      `?key=${encodeURIComponent(currentApiKey)}`;
+      `?key=${encodeURIComponent(activeWsApiKey)}`;
 
     upstreamWs = new WebSocket(upstreamUrl);
     let setupDone = false;
 
     setupTimer = setTimeout(() => {
       if (!setupDone && !closed) {
-        console.warn(`[ws/live] Setup timeout on Key#${keyIndex + 1} ${modelName}; trying fallback...`);
+        console.warn(`[ws/live] Setup timeout on ${modelName}; trying fallback...`);
         try { upstreamWs.terminate(); } catch {}
         connectUpstream();
       }
     }, 8000);
 
     upstreamWs.on('open', () => {
-      const setupConfig = {
-        model: modelName.startsWith('models/') ? modelName : `models/${modelName}`,
-        generationConfig: {
-          responseModalities: ['AUDIO'],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: voice,
+      const setupPayload = {
+        setup: {
+          model: modelName.startsWith('models/') ? modelName : `models/${modelName}`,
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: voice,
+                },
               },
             },
           },
-        },
-        systemInstruction: {
-          parts: [{ text: systemInstructionText }],
-        },
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
-        realtimeInputConfig: {
-          automaticActivityDetection: {
-            disabled: false,
-            // HIGH sensitivity ensures the very first word/turn ALWAYS triggers immediately
-            startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
-            endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-            prefixPaddingMs: 250,
-            silenceDurationMs: 420,
+          systemInstruction: {
+            parts: [{ text: systemInstructionText }],
           },
-          activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+          inputAudioTranscription: {},
+          outputAudioTranscription: {},
+          realtimeInputConfig: {
+            automaticActivityDetection: {
+              disabled: false,
+              // HIGH sensitivity ensures the very first word/turn ALWAYS triggers immediately
+              startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+              endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+              prefixPaddingMs: 250,
+              silenceDurationMs: 420,
+            },
+            activityHandling: 'START_OF_ACTIVITY_INTERRUPTS',
+          },
         },
       };
-      if (useSearch && mode === 'assistant') {
-        setupConfig.tools = [{ googleSearch: {} }];
-      }
-      upstreamWs.send(JSON.stringify({ setup: setupConfig }));
+      upstreamWs.send(JSON.stringify(setupPayload));
     });
 
     upstreamWs.on('message', (raw) => {
@@ -1630,7 +1075,7 @@ wss.on('connection', async (clientWs, request, url) => {
         setupDone = true;
         upstreamReady = true;
         clearSetupTimer();
-        console.log(`[ws/live] Upstream ready on Key#${keyIndex + 1} model: ${modelName}`);
+        console.log(`[ws/live] Upstream ready on model: ${modelName}`);
         safeSendClient({ type: 'ready', model: modelName });
         while (pendingClientMessages.length > 0 && upstreamWs.readyState === WebSocket.OPEN) {
           upstreamWs.send(pendingClientMessages.shift());
@@ -1690,17 +1135,12 @@ wss.on('connection', async (clientWs, request, url) => {
     upstreamWs.on('close', (code, reason) => {
       clearSetupTimer();
       if (closed) return;
-      const reasonStr = reason?.toString() || '';
-      if (!setupDone && hasNextUpstreamCandidate()) {
-        console.warn(`[ws/live] Key#${keyIndex + 1} Model ${modelName} closed before setup (${code}: ${reasonStr}); trying fallback...`);
-        if (isQuotaError(reasonStr) && keyIndex + 1 < wsKeyPool.length) {
-          keyIndex += 1;
-          modelIndex = 0;
-        }
+      if (!setupDone && modelIndex < LIVE_MODELS.length) {
+        console.warn(`[ws/live] Model ${modelName} closed before setup (${code}: ${reason}); trying fallback...`);
         connectUpstream();
       } else {
         commitTurnToMongo();
-        safeSendClient({ type: 'closed', code, reason: reasonStr });
+        safeSendClient({ type: 'closed', code, reason: reason?.toString() || '' });
         if (clientWs.readyState === WebSocket.OPEN) {
           clientWs.close(1000, 'Upstream session ended');
         }
@@ -1709,12 +1149,8 @@ wss.on('connection', async (clientWs, request, url) => {
 
     upstreamWs.on('error', (err) => {
       clearSetupTimer();
-      console.warn(`[ws/live] Upstream error on Key#${keyIndex + 1} ${modelName}: ${err.message}`);
-      if (!setupDone && hasNextUpstreamCandidate()) {
-        if (isQuotaError(err) && keyIndex + 1 < wsKeyPool.length) {
-          keyIndex += 1;
-          modelIndex = 0;
-        }
+      console.warn(`[ws/live] Upstream error on ${modelName}: ${err.message}`);
+      if (!setupDone && modelIndex < LIVE_MODELS.length) {
         try { upstreamWs.close(); } catch {}
       } else {
         safeSendClient({ type: 'error', message: err.message });
@@ -1802,35 +1238,6 @@ wss.on('connection', async (clientWs, request, url) => {
 
   connectUpstream();
 });
-
-// =============================================================================
-// Graceful Shutdown (Koyeb / Render Zero-Drop Restarts)
-// =============================================================================
-let shuttingDown = false;
-async function gracefulShutdown(signal) {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.log(`[Server] Received ${signal}, shutting down cleanly...`);
-  clearInterval(rateLimitCleanupTimer);
-  for (const client of wss.clients) {
-    try {
-      client.close(1001, 'Server restarting');
-    } catch {}
-  }
-  server.close(async () => {
-    if (mongoClient) {
-      try {
-        await mongoClient.close();
-        console.log('[MongoDB] Connection closed cleanly.');
-      } catch {}
-    }
-    process.exit(0);
-  });
-  setTimeout(() => process.exit(1), 8000).unref?.();
-}
-
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
 // =============================================================================
 // Start Server
